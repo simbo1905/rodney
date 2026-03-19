@@ -101,6 +101,19 @@ rodney hover ".menu-item"          # Hover over element
 rodney focus "#email"              # Focus element
 ```
 
+### Cookies
+
+```bash
+rodney cookie set session abc123 --domain example.com
+rodney cookie set prefs dark --domain example.com --path /app --http-only --same-site lax
+rodney cookie list                  # List cookies for current page URL
+rodney cookie get session           # Print just the cookie value
+rodney cookie get session --domain example.com --path /app
+rodney cookie delete session --domain example.com
+```
+
+`cookie list` and `cookie get` only return cookies that match the current page URL. Use `--domain` and `--path` with `cookie get` when multiple cookies share a name. `cookie set` currently creates session cookies; persistent expiry is not yet supported.
+
 ### Wait for conditions
 
 ```bash

@@ -32,6 +32,15 @@ Interaction:
   rodney submit <selector>        Submit a form
   rodney hover <selector>         Hover over an element
   rodney focus <selector>         Focus an element
+  rodney cookie set <name> <value> --domain <domain> [--path <path>] [--secure] [--http-only] [--same-site <mode>]
+                                 Set a browser cookie for a domain
+  rodney cookie list              List cookies for the current page URL
+  rodney cookie get <name> [--domain <domain>] [--path <path>]
+                                 Print a cookie value for the current page URL
+  rodney cookie delete <name> --domain <domain> [--path <path>]
+                                 Delete a browser cookie by domain/path
+
+Cookie set creates session cookies; persistent expiry is not yet supported.
 
 Waiting:
   rodney wait <selector>          Wait for element to appear
