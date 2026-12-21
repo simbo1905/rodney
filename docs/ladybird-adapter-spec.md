@@ -205,3 +205,27 @@ submodule on every CI run:
   and integration-test it with `scripts/integration-ladybird.sh`: navigate to
   a robot-friendly target (default `https://example.com`), dump the DOM,
   evaluate JS, capture viewport + element screenshots, and save a PDF.
+
+## 9. Addendum (post-POC): hybrid automation channels
+
+POC status: **working end-to-end**. `ladybird-2026.51.2` is vendored and
+published on this repository; CI builds Rodney against it and runs the
+integration kata green (DOM dump, JS assert, screenshots; print-to-PDF is
+XFAIL — endpoint present, WebContent FIXME stub in 2026.51.2).
+
+Channel strategy going forward — route per affordance, not per browser:
+
+- **Default to the WebDriver service** for anything touching churn-prone
+  internals (JS evaluation/injection, navigation, input, cookies). It is what
+  Ladybird's own test harness must keep working as they optimize the engine,
+  so it is the stable contract.
+- **W3C-DevTools-style read-only affordances** (DOM dumps, box model, computed
+  style) are cheap for upstream to expose and stable to consume; if a given
+  read-only need is not met by WebDriver, a direct LibDevTools shim may fill
+  it. But the driver does not forward `--devtools`, so this means a
+  separately-launched browser or an upstream ask — revisit only when a real
+  gap appears.
+- **The shim owns the routing.** Rodney's CLI stays fixed; the backend decides
+  per-command which channel to use. As Ladybird approaches stability (1.0),
+  migrate individual commands toward whichever standard interface covers them;
+  the shim absorbs the change.
