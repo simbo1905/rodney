@@ -120,6 +120,17 @@ func (c *wdClient) eval(script string) (json.RawMessage, error) {
 	return c.post("/execute/sync", map[string]any{"script": script, "args": []any{}})
 }
 
+// evalSource evaluates arbitrary user source (expressions or statements) by
+// handing it to eval inside the WebDriver script body; eval returns the last
+// expression's value.
+func (c *wdClient) evalSource(source string) (json.RawMessage, error) {
+	encoded, err := json.Marshal(source)
+	if err != nil {
+		return nil, err
+	}
+	return c.eval("return eval(" + string(encoded) + ");")
+}
+
 // lbDriverBin resolves the ladybird-driver binary path.
 func lbDriverBin() (string, error) {
 	if bin := os.Getenv("RODNEY_LADYBIRD_BIN"); bin != "" {
@@ -540,7 +551,7 @@ func lbCmdJS(args []string) {
 	}
 	expr := strings.Join(args, " ")
 	client, _ := lbClient()
-	value, err := client.eval(fmt.Sprintf(`return (%s);`, expr))
+	value, err := client.evalSource(expr)
 	if err != nil {
 		fatal("JS error: %v", err)
 	}
@@ -556,7 +567,7 @@ func lbCmdAssert(args []string) {
 		fatal("usage: rodney assert <js-expression> [expected] [--message msg]")
 	}
 	client, _ := lbClient()
-	value, err := client.eval(fmt.Sprintf(`return (%s);`, expr))
+	value, err := client.evalSource(expr)
 	if err != nil {
 		fatal("JS error: %v", err)
 	}
