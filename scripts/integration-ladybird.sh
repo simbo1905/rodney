@@ -36,6 +36,11 @@ if [ -n "${RODNEY_LADYBIRD_HOME:-}" ]; then
 fi
 
 cleanup() {
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "==> ladybird-driver log (tail):" >&2
+        tail -60 "${RODNEY_HOME:-$HOME/.rodney}/ladybird-driver.log" 2>/dev/null || true
+    fi
     "$rodney" stop >/dev/null 2>&1 || true
     [ -n "${nginx_pid:-}" ] && kill "$nginx_pid" 2>/dev/null || true
 }

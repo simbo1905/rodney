@@ -264,15 +264,22 @@ func lbStart(headless bool) {
 	profileDir := filepath.Join(stateDir(), "ladybird-profile")
 	os.MkdirAll(profileDir, 0755)
 
-	cmdArgs := []string{"--listen-address", "127.0.0.1", "--port", strconv.Itoa(port), "--profile-path", profileDir}
+	cmdArgs := []string{"--listen-address", "127.0.0.1", "--port", strconv.Itoa(port), "--profile-path", profileDir,
+		"--disable-sandbox", "--force-cpu-painting"}
 	if headless {
 		cmdArgs = append([]string{"--headless"}, cmdArgs...)
 	}
 
+	driverLog, err := os.OpenFile(filepath.Join(stateDir(), "ladybird-driver.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		fatal("failed to open driver log: %v", err)
+	}
+	defer driverLog.Close()
+
 	cmd := exec.Command(bin, cmdArgs...)
 	setSysProcAttr(cmd)
-	cmd.Stdout = nil
-	cmd.Stderr = nil
+	cmd.Stdout = driverLog
+	cmd.Stderr = driverLog
 	if err := cmd.Start(); err != nil {
 		fatal("failed to start ladybird-driver: %v", err)
 	}
