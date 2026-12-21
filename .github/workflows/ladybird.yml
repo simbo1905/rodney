@@ -60,6 +60,9 @@ jobs:
             "$RUNNER_TEMP/ladybird-release"/ladybird-*.tar.gz
           echo "RODNEY_LADYBIRD_HOME=$RUNNER_TEMP/ladybird-dist" >> "$GITHUB_ENV"
 
+      - name: Trust the checkout (git in container)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
