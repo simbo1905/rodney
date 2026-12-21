@@ -57,6 +57,19 @@ echo "$dom" > "$out/dom.html"
 
 "$rodney" assert "document.title.length > 0" >/dev/null
 
+echo "==> Diagnostics: direct WebDriver element-lookup probes"
+state_file="${RODNEY_HOME:-$HOME/.rodney}/state.json"
+driver_url=$(python3 -c "import json;print(json.load(open('$state_file'))['driver_url'])")
+sid=$(python3 -c "import json;print(json.load(open('$state_file'))['session_id'])")
+for probe in '{"using":"css selector","value":"h1"}' '{"using":"css selector","value":"body"}' '{"using":"tag name","value":"h1"}' '{"using":"css selector","value":"*"}'; do
+    echo "PROBE $probe"
+    curl -s --max-time 20 -X POST "$driver_url/session/$sid/element" -H 'Content-Type: application/json' -d "$probe" | head -c 300
+    echo
+done
+echo "PROBE source (first 600 chars)"
+curl -s --max-time 20 "$driver_url/session/$sid/source" | head -c 600
+echo
+
 "$rodney" screenshot "$out/page.png"
 magic=$(head -c 8 "$out/page.png" | od -An -tx1 | tr -d ' \n')
 [ "$magic" = "89504e470d0a1a0a" ] || { echo "FAIL: screenshot is not a PNG ($magic)" >&2; exit 1; }
