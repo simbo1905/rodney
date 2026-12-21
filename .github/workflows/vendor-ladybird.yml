@@ -12,6 +12,8 @@ on:
       - 'vibe/ladybird-*'
     paths:
       - 'VENDOR_REQUEST'
+      - 'scripts/build-ladybird.sh'
+      - '.github/workflows/vendor-ladybird.yml'
 
 permissions:
   contents: write

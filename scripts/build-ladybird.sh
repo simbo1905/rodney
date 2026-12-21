@@ -29,9 +29,12 @@ if [ ! -e "$src/CMakeLists.txt" ]; then
 fi
 
 echo "==> Ladybird commit: $(git -C "$src" rev-parse HEAD)"
-echo "==> Configuring ($preset)"
+echo "==> Bootstrapping vcpkg"
 
 cd "$src"
+python3 "$src/Meta/ladybird.py" vcpkg --preset "$preset"
+
+echo "==> Configuring ($preset)"
 cmake --preset "$preset"
 
 if [ -n "$targets" ]; then
