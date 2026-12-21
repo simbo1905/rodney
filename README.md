@@ -472,7 +472,17 @@ The tool uses the [rod](https://github.com/go-rod/rod) Go library which communic
 ## Ladybird support (experimental)
 
 The `ladybird` branch carries a pinned [Ladybird](https://github.com/LadybirdBrowser/ladybird)
-submodule, a build script (`scripts/build-ladybird.sh`), and a CI job that
-builds it and smoke-tests its WebDriver server. See
+submodule, and Rodney can drive Ladybird instead of Chrome: build the
+vendored release (or any Ladybird checkout) with
+`scripts/build-ladybird.sh`, then run `rodney start --browser ladybird`
+(or `RODNEY_BROWSER=ladybird`), pointing `RODNEY_LADYBIRD_HOME` at the
+extracted release archive or `RODNEY_LADYBIRD_BIN` at `ladybird-driver`.
+
+A vendored Ladybird release is published by the on-demand **Vendor Ladybird**
+workflow (`.github/workflows/vendor-ladybird.yml`, triggered with an upstream
+tag) as a `ladybird-<tag>` release on this repository; the tag Rodney is
+bound to is named in `LADYBIRD_RELEASE`. CI and the release pipeline build
+Rodney and integration-test it against that download
+(`scripts/integration-ladybird.sh`). See
 [docs/ladybird-adapter-spec.md](docs/ladybird-adapter-spec.md) for the
-feasibility analysis and adapter design that would let Rodney drive Ladybird.
+feasibility analysis and adapter design.

@@ -1,0 +1,80 @@
+name: Vendor Ladybird
+
+on:
+  workflow_dispatch:
+    inputs:
+      ladybird_tag:
+        description: 'Ladybird upstream release tag to vendor (e.g. 2026.51.2)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  vendor:
+    # Builds the given upstream Ladybird release tag unmodified and publishes
+    # the installed runtime as a `ladybird-<tag>` release on this repository.
+    # Adopting a vendored release is a separate, explicit step: bump the
+    # `ladybird` submodule and the LADYBIRD_RELEASE file to the same tag.
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    container:
+      image: ghcr.io/ladybirdbrowser/ladybird-ci:2026.12.01@sha256:29aa65d36daeedf9453856b3cf65175aea193b1ba6c845b82cc6c3c4b1857e81
+      options: --ulimit core=1
+    env:
+      LADYBIRD_TAG: ${{ inputs.ladybird_tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out this repository (for scripts)
+        uses: actions/checkout@v6
+
+      - name: Check out Ladybird at ${{ inputs.ladybird_tag }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$LADYBIRD_TAG" \
+            https://github.com/LadybirdBrowser/ladybird.git "$RUNNER_TEMP/ladybird"
+
+      - name: Install GitHub CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/gh.tar.gz \
+            https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz
+          tar -C /tmp -xzf /tmp/gh.tar.gz
+          cp /tmp/gh_2.63.2_linux_amd64/bin/gh /usr/local/bin/gh
+
+      - name: Build Ladybird
+        run: |
+          set -euo pipefail
+          LADYBIRD_SRC="$RUNNER_TEMP/ladybird" \
+            LADYBIRD_INSTALL_PREFIX="$RUNNER_TEMP/dist" \
+            scripts/build-ladybird.sh
+
+      - name: Package vendored release
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          case "$arch" in
+            x86_64) pkg_arch=x86_64 ;;
+            aarch64) pkg_arch=aarch64 ;;
+            *) echo "unsupported arch: $arch" >&2; exit 1 ;;
+          esac
+          asset="ladybird-${LADYBIRD_TAG}-linux-${pkg_arch}.tar.gz"
+          tar -C "$RUNNER_TEMP/dist" -czf "/tmp/$asset" .
+          sha256sum "/tmp/$asset" > "/tmp/$asset.sha256"
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
+
+      - name: Publish ladybird-${{ inputs.ladybird_tag }} release
+        run: |
+          set -euo pipefail
+          release="ladybird-$LADYBIRD_TAG"
+          if gh release view "$release" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $release already exists; replacing it"
+            gh release delete "$release" --repo "$GITHUB_REPOSITORY" --yes \
+              --cleanup-tag
+          fi
+          gh release create "$release" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$release" \
+            --notes "Vendored Ladybird $LADYBIRD_TAG built from https://github.com/LadybirdBrowser/ladybird (unmodified upstream release). Contains the installed ladybird_Runtime component; see docs/ladybird-adapter-spec.md." \
+            "/tmp/$ASSET" "/tmp/$ASSET.sha256"

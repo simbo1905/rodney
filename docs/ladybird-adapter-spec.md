@@ -57,8 +57,13 @@ Ladybird does **not** implement CDP. It has three automation-relevant surfaces:
 2. **Firefox-style DevTools server** — `Libraries/LibDevTools/`, enabled with
    `--devtools[=port]`. DOM inspection, computed style, box model, highlighters,
    and a console actor that evaluates JS (grip serialization). Aimed at an
-   interactive Firefox DevTools client; several listeners are stubs. It is not
-   designed as a programmatic automation protocol.
+   interactive Firefox DevTools client; several listeners are stubs. It is
+   **not** Ladybird's automation path: their own web-platform-test harness
+   (`Meta/WPT.sh`) runs wptrunner against Ladybird through the WebDriver
+   service (`WEBDRIVER_BINARY=.../ladybird-driver`), and the WebDriver-launched
+   browser does not host a DevTools server (the driver does not forward
+   `--devtools`). Ladybird's WebDriver server is therefore the native,
+   CI-hardened automation surface, and the right substrate for Rodney.
 3. **Test harnesses** — `test-web` (LibWeb text/layout/ref/screenshot regression
    tests with expected-output snapshots), `test-js` (JS engine conformance),
    `TestLibWebView` headless integration tests, and WPT import infrastructure
@@ -182,3 +187,21 @@ Notes:
 3. Element interaction + cookies + tabs parity.
 4. PDF via `/print`; document remaining gaps as explicit CLI errors.
 5. Decide on `ax-*` (subset via `computedrole` vs. upstream contribution).
+
+## 8. Vendored releases
+
+Rodney binds to a **vendored Ladybird release** rather than building the
+submodule on every CI run:
+
+- The on-demand **Vendor Ladybird** workflow
+  (`.github/workflows/vendor-ladybird.yml`, `workflow_dispatch` with a
+  `ladybird_tag` input) builds the given upstream tag unmodified, installs the
+  `ladybird_Runtime` component (same packaging Ladybird's own AppImage job
+  uses), and publishes it as a `ladybird-<tag>` release on this repository.
+- `LADYBIRD_RELEASE` names the tag Rodney is bound to (kept in sync with the
+  submodule pointer). Adopting a new vendored release = run the vendor
+  workflow for the tag, then bump both.
+- CI and the release pipeline build Rodney, download the vendored release,
+  and integration-test it with `scripts/integration-ladybird.sh`: navigate to
+  a robot-friendly target (default `https://example.com`), dump the DOM,
+  evaluate JS, capture viewport + element screenshots, and save a PDF.

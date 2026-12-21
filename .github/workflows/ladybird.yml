@@ -1,60 +1,80 @@
-name: Ladybird build
+name: Ladybird integration
 
 on:
   push:
     paths:
       - ".github/workflows/ladybird.yml"
+      - "scripts/integration-ladybird.sh"
       - "scripts/build-ladybird.sh"
       - "scripts/smoke-ladybird.sh"
+      - "ladybird.go"
+      - "main.go"
+      - "LADYBIRD_RELEASE"
       - ".gitmodules"
   pull_request:
     paths:
       - ".github/workflows/ladybird.yml"
+      - "scripts/integration-ladybird.sh"
       - "scripts/build-ladybird.sh"
       - "scripts/smoke-ladybird.sh"
+      - "ladybird.go"
+      - "main.go"
+      - "LADYBIRD_RELEASE"
       - ".gitmodules"
   workflow_dispatch:
 
 jobs:
-  build-ladybird:
-    # Builds the Ladybird submodule (pinned to an upstream release tag) and
-    # smoke-tests its WebDriver server. This is a heavy C++ build; runs inside
-    # Ladybird's own CI container image so the toolchain (Qt 6.10+, C++23
-    # compiler, CMake 3.30+, ninja, Rust) is preinstalled.
+  integration:
+    # Builds Rodney and integration-tests it against the vendored Ladybird
+    # release named in LADYBIRD_RELEASE (published by the on-demand
+    # "Vendor Ladybird" workflow as ladybird-<tag>).
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 30
     container:
       image: ghcr.io/ladybirdbrowser/ladybird-ci:2026.12.01@sha256:29aa65d36daeedf9453856b3cf65175aea193b1ba6c845b82cc6c3c4b1857e81
       options: --ulimit core=1
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: recursive
 
-      - name: Prepare caches (ccache + vcpkg binary cache)
-        uses: actions/cache@v4
-        with:
-          path: /tmp/ladybird-caches
-          key: ladybird-${{ hashFiles('.gitmodules') }}
-          restore-keys: ladybird-
-      - name: Enable build caches
+      - name: Install GitHub CLI
         run: |
           set -euo pipefail
-          mkdir -p /tmp/ladybird-caches/ccache /tmp/ladybird-caches/vcpkg
-          ccache --set-config=cache_dir=/tmp/ladybird-caches/ccache
-          ccache --set-config=max_size=5G
-          echo "VCPKG_DEFAULT_BINARY_CACHE=/tmp/ladybird-caches/vcpkg" >> "$GITHUB_ENV"
+          curl -fsSL -o /tmp/gh.tar.gz \
+            https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz
+          tar -C /tmp -xzf /tmp/gh.tar.gz
+          cp /tmp/gh_2.63.2_linux_amd64/bin/gh /usr/local/bin/gh
 
-      - name: Build Ladybird
-        run: scripts/build-ladybird.sh
+      - name: Download vendored Ladybird release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$(cat LADYBIRD_RELEASE)"
+          echo "Vendored Ladybird release: ladybird-$tag"
+          gh release download "ladybird-$tag" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'ladybird-*.tar.gz' \
+            --dir "$RUNNER_TEMP/ladybird-release"
+          mkdir -p "$RUNNER_TEMP/ladybird-dist"
+          tar -C "$RUNNER_TEMP/ladybird-dist" -xzf \
+            "$RUNNER_TEMP/ladybird-release"/ladybird-*.tar.gz
+          echo "RODNEY_LADYBIRD_HOME=$RUNNER_TEMP/ladybird-dist" >> "$GITHUB_ENV"
 
-      - name: Smoke test ladybird-driver (WebDriver)
-        run: scripts/smoke-ladybird.sh /tmp/ladybird-smoke
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.x'
 
-      - name: Upload smoke test artifacts
+      - name: Build Rodney
+        run: go build -o rodney .
+
+      - name: Integration test Rodney against Ladybird
+        run: scripts/integration-ladybird.sh "$RUNNER_TEMP/rodney-it"
+
+      - name: Upload integration test artifacts
         uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: ladybird-smoke
-          path: /tmp/ladybird-smoke
+          name: rodney-ladybird-it
+          path: /tmp/rodney-it
           if-no-files-found: ignore
