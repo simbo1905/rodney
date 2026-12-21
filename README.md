@@ -468,3 +468,11 @@ The tool uses the [rod](https://github.com/go-rod/rod) Go library which communic
 | `--global` | Use global session (`~/.rodney/`) |
 | `--version` | Print version and exit |
 | `--help`, `-h`, `help` | Show help message |
+
+## Ladybird support (experimental)
+
+The `ladybird` branch carries a pinned [Ladybird](https://github.com/LadybirdBrowser/ladybird)
+submodule, a build script (`scripts/build-ladybird.sh`), and a CI job that
+builds it and smoke-tests its WebDriver server. See
+[docs/ladybird-adapter-spec.md](docs/ladybird-adapter-spec.md) for the
+feasibility analysis and adapter design that would let Rodney drive Ladybird.

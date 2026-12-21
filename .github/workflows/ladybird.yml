@@ -1,0 +1,60 @@
+name: Ladybird build
+
+on:
+  push:
+    paths:
+      - ".github/workflows/ladybird.yml"
+      - "scripts/build-ladybird.sh"
+      - "scripts/smoke-ladybird.sh"
+      - ".gitmodules"
+  pull_request:
+    paths:
+      - ".github/workflows/ladybird.yml"
+      - "scripts/build-ladybird.sh"
+      - "scripts/smoke-ladybird.sh"
+      - ".gitmodules"
+  workflow_dispatch:
+
+jobs:
+  build-ladybird:
+    # Builds the Ladybird submodule (pinned to an upstream release tag) and
+    # smoke-tests its WebDriver server. This is a heavy C++ build; runs inside
+    # Ladybird's own CI container image so the toolchain (Qt 6.10+, C++23
+    # compiler, CMake 3.30+, ninja, Rust) is preinstalled.
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    container:
+      image: ghcr.io/ladybirdbrowser/ladybird-ci:2026.12.01@sha256:29aa65d36daeedf9453856b3cf65175aea193b1ba6c845b82cc6c3c4b1857e81
+      options: --ulimit core=1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Prepare caches (ccache + vcpkg binary cache)
+        uses: actions/cache@v4
+        with:
+          path: /tmp/ladybird-caches
+          key: ladybird-${{ hashFiles('.gitmodules') }}
+          restore-keys: ladybird-
+      - name: Enable build caches
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ladybird-caches/ccache /tmp/ladybird-caches/vcpkg
+          ccache --set-config=cache_dir=/tmp/ladybird-caches/ccache
+          ccache --set-config=max_size=5G
+          echo "VCPKG_DEFAULT_BINARY_CACHE=/tmp/ladybird-caches/vcpkg" >> "$GITHUB_ENV"
+
+      - name: Build Ladybird
+        run: scripts/build-ladybird.sh
+
+      - name: Smoke test ladybird-driver (WebDriver)
+        run: scripts/smoke-ladybird.sh /tmp/ladybird-smoke
+
+      - name: Upload smoke test artifacts
+        uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ladybird-smoke
+          path: /tmp/ladybird-smoke
+          if-no-files-found: ignore
