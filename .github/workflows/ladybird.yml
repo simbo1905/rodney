@@ -49,7 +49,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="$(cat LADYBIRD_RELEASE)"
+          tag="$(head -1 LADYBIRD_RELEASE)"
           echo "Vendored Ladybird release: ladybird-$tag"
           gh release download "ladybird-$tag" \
             --repo "$GITHUB_REPOSITORY" \

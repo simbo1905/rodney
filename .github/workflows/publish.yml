@@ -93,7 +93,7 @@ jobs:
       - name: Name the vendored Ladybird release
         run: |
           set -euo pipefail
-          tag="$(cat LADYBIRD_RELEASE)"
+          tag="$(head -1 LADYBIRD_RELEASE)"
           echo "Rodney is bound to vendored Ladybird release: ladybird-$tag"
           echo "LADYBIRD_TAG=$tag" >> "$GITHUB_ENV"
       - name: Download build artifacts
@@ -135,7 +135,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="$(cat LADYBIRD_RELEASE)"
+          tag="$(head -1 LADYBIRD_RELEASE)"
           echo "Vendored Ladybird release: ladybird-$tag"
           gh release download "ladybird-$tag" \
             --repo "$GITHUB_REPOSITORY" \
