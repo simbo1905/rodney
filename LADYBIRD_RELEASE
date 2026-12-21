@@ -1,0 +1,3 @@
+2026.51.2
+# Vendored Ladybird release pin; keep in sync with the ladybird submodule.
+# Re-vendor via the "Vendor Ladybird" workflow, then bump this file + the submodule together.

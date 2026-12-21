@@ -80,12 +80,15 @@ func resolveStateDir(mode scopeMode, workingDir string) string {
 
 // State persisted between CLI invocations
 type State struct {
-	DebugURL    string `json:"debug_url"`
-	ChromePID   int    `json:"chrome_pid"`
-	ActivePage  int    `json:"active_page"`  // index into pages list
-	DataDir     string `json:"data_dir"`
-	ProxyPID    int    `json:"proxy_pid,omitempty"`  // PID of auth proxy helper
-	ProxyPort   int    `json:"proxy_port,omitempty"` // local port of auth proxy
+	DebugURL   string `json:"debug_url"`
+	ChromePID  int    `json:"chrome_pid"`
+	ActivePage int    `json:"active_page"` // index into pages list
+	DataDir    string `json:"data_dir"`
+	ProxyPID   int    `json:"proxy_pid,omitempty"`  // PID of auth proxy helper
+	ProxyPort  int    `json:"proxy_port,omitempty"` // local port of auth proxy
+	Browser    string `json:"browser,omitempty"`    // "" or "chrome" for CDP, "ladybird" for WebDriver
+	DriverURL  string `json:"driver_url,omitempty"` // Ladybird WebDriver base URL
+	SessionID  string `json:"session_id,omitempty"` // Ladybird WebDriver session id
 }
 
 func stateDir() string {
@@ -203,6 +206,15 @@ func main() {
 	if cmd == "--version" {
 		fmt.Println(version)
 		os.Exit(0)
+	}
+
+	// Route to the Ladybird backend when the session was started with it
+	if cmd != "start" && cmd != "connect" && cmd != "_proxy" {
+		if s, err := loadState(); err == nil && s.Browser == "ladybird" {
+			if lbDispatch(cmd, args) {
+				return
+			}
+		}
 	}
 
 	switch cmd {
@@ -344,28 +356,40 @@ func withPage() (*State, *rod.Browser, *rod.Page) {
 // --- Commands ---
 
 // parseStartArgs parses the flags for the "start" command.
-// Returns ignoreCertErrors, headless, and an error for unknown flags.
-func parseStartArgs(args []string) (ignoreCertErrors bool, headless bool, err error) {
+// Returns ignoreCertErrors, headless, the backend browser, and an error for unknown flags.
+func parseStartArgs(args []string) (ignoreCertErrors bool, headless bool, browser string, err error) {
+	browser = os.Getenv("RODNEY_BROWSER")
+	if browser == "" {
+		browser = "chrome"
+	}
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.BoolVar(&ignoreCertErrors, "insecure", false, "")
 	fs.BoolVar(&ignoreCertErrors, "k", false, "")
 	show := fs.Bool("show", false, "")
+	fs.StringVar(&browser, "browser", browser, "")
 
 	if parseErr := fs.Parse(args); parseErr != nil {
-		return false, true, fmt.Errorf("unknown flag: %s\nusage: rodney start [--show] [--insecure]", findUnknownFlag(args, fs))
+		return false, true, "chrome", fmt.Errorf("unknown flag: %s\nusage: rodney start [--show] [--insecure] [--browser chrome|ladybird]", findUnknownFlag(args, fs))
 	}
 	if fs.NArg() > 0 {
-		return false, true, fmt.Errorf("unknown flag: %s\nusage: rodney start [--show] [--insecure]", fs.Arg(0))
+		return false, true, "chrome", fmt.Errorf("unknown flag: %s\nusage: rodney start [--show] [--insecure] [--browser chrome|ladybird]", fs.Arg(0))
 	}
 	headless = !*show
-	return ignoreCertErrors, headless, nil
+	return ignoreCertErrors, headless, browser, nil
 }
 
 func cmdStart(args []string) {
-	ignoreCertErrors, headless, err := parseStartArgs(args)
+	ignoreCertErrors, headless, browser, err := parseStartArgs(args)
 	if err != nil {
 		fatal("%s", err)
+	}
+	if browser == "ladybird" {
+		lbStart(headless)
+		return
+	}
+	if browser != "chrome" {
+		fatal("unknown browser: %s (expected chrome or ladybird)", browser)
 	}
 
 	// Check if already running
@@ -385,7 +409,7 @@ func cmdStart(args []string) {
 		Set("no-sandbox").
 		Set("disable-gpu").
 		Set("single-process"). // Required for screenshots in gVisor/container environments
-		Leakless(false).        // Keep Chrome alive after CLI exits
+		Leakless(false).       // Keep Chrome alive after CLI exits
 		UserDataDir(dataDir).
 		Headless(headless)
 
@@ -1983,7 +2007,7 @@ func queryAXNodes(page *rod.Page, name, role string) ([]*proto.AccessibilityAXNo
 	}
 
 	result, err := proto.AccessibilityQueryAXTree{
-		BackendNodeID: doc.Root.BackendNodeID,
+		BackendNodeID:  doc.Root.BackendNodeID,
 		AccessibleName: name,
 		Role:           role,
 	}.Call(page)
