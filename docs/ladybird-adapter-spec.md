@@ -96,7 +96,7 @@ affordance today.
 | `cookie set/get/list/delete` | `GET/POST/DELETE /cookie[/{name}]` | ✅ |
 | `screenshot` | `GET /screenshot` (viewport), window rect for sizing | ✅ (full-page: 🔶 verify; BiDi capture supports it, classic endpoint is viewport-scoped) |
 | `screenshot-el` | `GET /element/{id}/screenshot` | ✅ |
-| `pdf out.pdf` | `POST /print` → base64 PDF | ✅ |
+| `pdf out.pdf` | `POST /print` → base64 PDF | 🔶 endpoint present, but WebContent's implementation is a FIXME stub as of 2026.51.2 ("Print not implemented"); re-check per release |
 | `wait` / `waitload` | implicit wait + page-load strategy | ✅ |
 | `waitstable` / `waitidle` | poll via `execute/sync` | 🔶 emulated |
 | `pages` / `page` / `newpage` / `closepage` | `GET /window/handles`, `POST /window`, `POST /window/new`, `DELETE /window` | ✅ |
