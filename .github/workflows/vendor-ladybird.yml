@@ -7,6 +7,11 @@ on:
         description: 'Ladybird upstream release tag to vendor (e.g. 2026.51.2)'
         required: true
         type: string
+  push:
+    branches:
+      - 'vibe/ladybird-*'
+    paths:
+      - 'VENDOR_REQUEST'
 
 permissions:
   contents: write
@@ -15,6 +20,9 @@ jobs:
   vendor:
     # Builds the given upstream Ladybird release tag unmodified and publishes
     # the installed runtime as a `ladybird-<tag>` release on this repository.
+    # Triggered on demand (workflow_dispatch with a ladybird_tag input) or by
+    # changing VENDOR_REQUEST on a task branch (bootstrap before the workflow
+    # lands on the default branch, since GitHub only dispatches from there).
     # Adopting a vendored release is a separate, explicit step: bump the
     # `ladybird` submodule and the LADYBIRD_RELEASE file to the same tag.
     runs-on: ubuntu-latest
@@ -23,17 +31,30 @@ jobs:
       image: ghcr.io/ladybirdbrowser/ladybird-ci:2026.12.01@sha256:29aa65d36daeedf9453856b3cf65175aea193b1ba6c845b82cc6c3c4b1857e81
       options: --ulimit core=1
     env:
-      LADYBIRD_TAG: ${{ inputs.ladybird_tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check out this repository (for scripts)
         uses: actions/checkout@v6
 
-      - name: Check out Ladybird at ${{ inputs.ladybird_tag }}
+      - name: Resolve Ladybird tag to vendor
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.ladybird_tag }}"
+          if [ -z "$tag" ]; then
+            tag="$(tr -d '[:space:]' < VENDOR_REQUEST)"
+          fi
+          if [ -z "$tag" ]; then
+            echo "No tag given (workflow_dispatch input or VENDOR_REQUEST file)" >&2
+            exit 1
+          fi
+          echo "LADYBIRD_TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Check out Ladybird at ${{ env.LADYBIRD_TAG }}
         run: |
           set -euo pipefail
           git clone --depth 1 --branch "$LADYBIRD_TAG" \
             https://github.com/LadybirdBrowser/ladybird.git "$RUNNER_TEMP/ladybird"
+          df -h "$RUNNER_TEMP" | tail -1
 
       - name: Install GitHub CLI
         run: |
@@ -42,6 +63,20 @@ jobs:
             https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz
           tar -C /tmp -xzf /tmp/gh.tar.gz
           cp /tmp/gh_2.63.2_linux_amd64/bin/gh /usr/local/bin/gh
+
+      - name: Prepare caches (ccache + vcpkg binary cache)
+        uses: actions/cache@v4
+        with:
+          path: /tmp/ladybird-caches
+          key: ladybird-vendor-${{ env.LADYBIRD_TAG }}
+          restore-keys: ladybird-vendor-
+      - name: Enable build caches
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ladybird-caches/ccache /tmp/ladybird-caches/vcpkg
+          ccache --set-config=cache_dir=/tmp/ladybird-caches/ccache
+          ccache --set-config=max_size=5G
+          echo "VCPKG_DEFAULT_BINARY_CACHE=/tmp/ladybird-caches/vcpkg" >> "$GITHUB_ENV"
 
       - name: Build Ladybird
         run: |
@@ -64,7 +99,7 @@ jobs:
           sha256sum "/tmp/$asset" > "/tmp/$asset.sha256"
           echo "ASSET=$asset" >> "$GITHUB_ENV"
 
-      - name: Publish ladybird-${{ inputs.ladybird_tag }} release
+      - name: Publish ladybird-${{ env.LADYBIRD_TAG }} release
         run: |
           set -euo pipefail
           release="ladybird-$LADYBIRD_TAG"
